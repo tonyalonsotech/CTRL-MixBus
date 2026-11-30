@@ -56,17 +56,21 @@ V2.0.4 (beta) - FILTER page has been re-arranged to follow the same flow as CTRL
 
 V2.1.0 - This is the release version including all changes made in beta versions 2.0.2, 2.0.3, and 2.0.4.
 
-V2.1.1 (beta) - The INPUT page is now STEREO, TRANSIENT and GATE: a new transient shaper (ATTACK, PUMP, SUSTAIN, SPEED, with CLIP, -3 DB and -6 DB) and the gate moved from the OUTPUT page, now before the filters. GAIN is always on; PHASE ON/OFF removed. The OUTPUT page now has a compressor (THRESHOLD, ATTACK, RELEASE, RATIO, with CLIP, RMS and PEAK) and COMP and MAX reduction meters.
+V2.1.1 (beta) - Added a new TRANSIENT shaper to the INPUT page with ATTACK, PUMP, SUSTAIN, and SPEED controls. Moved the GATE to the INPUT page, before the filters. Added a compressor to the OUTPUT page with CLIP, RMS, and PEAK metering.
 
-V2.1.2 (beta) - GATE now has an ON/OFF button. The -3DB, -6DB, RMS and PEAK buttons show their value inside the button. The OUTPUT page meters are evenly spaced (18 pixels apart). The compressor's CLIP now comes before the compressor.
+V2.1.2 (beta) - Added an ON/OFF button for the GATE. Updated the meter buttons to display their values and improved OUTPUT page meter spacing. Moved the compressor's CLIP stage before the compressor.
 
-V2.1.3 (beta) - GATE has a FLIP button that inverts the gate (mutes above the threshold, passes below). The MAXIMIZER has an ON/OFF button; its OUTPUT knob works either way.
+V2.1.3 (beta) - Added a FLIP button to the GATE to reverse its operation. Added an ON/OFF button to the MAXIMIZER and improved its OUTPUT control.
 
-V2.1.4 (beta) - Fixed the clicking on GATE in FLIP mode. The compressor's CLIP now clips at -0.1 dB, then lowers the level into the compressor by 1 dB.
+V2.1.4 (beta) - Fixed an audible click when using the GATE in FLIP mode. Improved compressor clipping behavior to control signal levels before compression.
 
-V2.1.5 (beta) - Tapping a button now switches the Q-Links to that button's column, as touching a knob does.
+V2.1.5 (beta) - Tapping a button now switches the Q-Links to the same column as the selected button, matching the behavior of touching a knob.
 
-V2.2.0 - This is the release version including all changes made in beta versions 2.1.1, 2.1.2, 2.1.3, 2.1.4, and 2.1.5.
+V2.2.0 - FThis is the release version including all changes made in beta versions 2.1.1, 2.1.2, 2.1.3, 2.1.4, and 2.1.5.
+
+V2.2.1 (beta) - A new default skin, ASHEVILLE (the look of CTRL DJ), and a SKIN menu on the UTILITY page to switch between ASHEVILLE and BETA (the previous skin). A new skin shows once the project is reloaded.
+
+V2.2.2 (beta) - After you pick a skin, the ABOUT bank tells you to save your project, then reload it to see the new skin.
 
 ------------------------------------------------------------------------
 

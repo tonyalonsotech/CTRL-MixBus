@@ -61,12 +61,12 @@ def _columns(L, index):
     return sorted(cols)
 
 
-def follow(tui, defs, root, by_hand=None, off=()):
+def follow(tui, defs, root, by_hand=None, off=(), layout_conf=None):
     """Point each button's "Q-Link" tap at its column's first Q-Link control, in place. Returns {page: {first key: [keys]}}."""
     by_hand = by_hand or {}
     keys = [p["key"] for p in json.load(open(os.path.join(root, "params.json"), encoding="utf-8"))["params"]]
     index = {k: i for i, k in enumerate(keys)}
-    lay = layout_tabs(os.path.join(root, "layout.conf"))
+    lay = layout_tabs(layout_conf or os.path.join(root, "layout.conf"))   # (2.3.0) the skin's own layout (skin_post.py)
     byname = {d["key"]: d for d in defs}
     done = {}
     for tab in tui["pageData"]["tabs"]:

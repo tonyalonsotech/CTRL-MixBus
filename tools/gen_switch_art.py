@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Draw the house ON/OFF switch: art/switch_off.png and art/switch_on.png.
+"""Draw the BETA skin's ON/OFF switch: art/switch_off.png and art/switch_on.png (since 2.3.0 the framed look, BETA_SWITCH; until 2.2.8
+the house flat button below, button()).
 
     tools/gen_switch_art.py [--check]
 
@@ -46,11 +47,22 @@ def button(on, fill=None, ink=None, word="ON"):
     return im.resize((W, H), Image.LANCZOS)
 
 
+# (2.3.0, the user) the BETA skin's on/off buttons in OGRE's framed look: a ring in the knob's purple (outer / middle / inner) when on, the
+# same dimmed when off, around a dark plum face (the banks' darkest), white letters on, a pale lilac off (tools/ash_art.py square())
+BETA_SWITCH = (("8e44b0", "d08af5", "b064dc"), ("3a1846", "5e2a72", "4a2058"), "1a0820")
+
+
+def framed(on, word="ON"):
+    import ash_art as A
+    A.use("beta")   # its letters: white on, c9b6d0 off
+    return A.square(word, 1.0 if on else 0.0, W, H, font, framed=BETA_SWITCH)
+
+
 def main():
-    outs = {"switch_off.png": button(False), "switch_on.png": button(True)}
+    outs = {"switch_off.png": framed(False), "switch_on.png": framed(True)}
     for wd in WORDS:
-        outs["switch_%s_off.png" % slug(wd)] = button(False, word=wd)
-        outs["switch_%s_on.png" % slug(wd)] = button(True, word=wd)
+        outs["switch_%s_off.png" % slug(wd)] = framed(False, word=wd)
+        outs["switch_%s_on.png" % slug(wd)] = framed(True, word=wd)
     bad = []
     for name, im in outs.items():
         path = os.path.join(ROOT, "art", name)

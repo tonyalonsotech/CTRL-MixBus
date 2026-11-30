@@ -3,7 +3,7 @@
 
     tools/gen_filter_strips.py [--check]
 
-For every filter (LP, HP) and slope (12, 24, 36, 48, 96, BRICK) one strip holds DJ_VIEW_STEPS cutoff positions x DJ_VIEW_RES
+For every filter (LP, HP) and slope (12, 18, 24, 30, 36, 48, 72, 96, BRICK; 2.2.8) one strip holds DJ_VIEW_STEPS cutoff positions x DJ_VIEW_RES
 resonance buckets, then one flat "bypassed" frame (src/dsp/dj_view.h: sizes shared with the engine and the layout). Each
 response is the real dj_filter.c's impulse response, FFT'd (a throwaway shared library is compiled with gcc for that: the
 curves cannot drift from the DSP). The axis is log frequency 20 Hz .. 20 kHz, the same law as the cutoff knob, so knob position
@@ -24,7 +24,7 @@ from font_path import font  # noqa: E402
 import palette  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SLOPES = ["12", "24", "36", "48", "96", "BRICK"]          # = the lp_curve / hp_curve option labels, in order
+SLOPES = ["12", "18", "24", "30", "36", "48", "72", "96", "BRICK"]          # = the lp_sview / hp_sview option labels, in order (2.2.8)
 FS, NFFT, SS = 44100.0, 65536, 3                          # SS: supersampling for smooth lines
 
 BG, GRID, ZERO, TICKTXT = (palette.rgb(c) for c in (palette.WELL, palette.GRID, palette.ZERO, palette.TEXT))   # tools/palette.py

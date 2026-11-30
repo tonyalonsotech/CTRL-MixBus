@@ -59,10 +59,11 @@ budget of roughly 2900 us at 44.1 kHz. This is not an MPC measurement.
 
 `tools/gen_params.py`, `gen_layout.py` (also writes `skin.css`), `gen_meter_strip.py`, `gen_readout_strip.py`,
 `gen_filter_strips.py`. Each has `--check`. Colours come from `tools/palette.py`: after changing one, rerun all of them.
-Not generated (hand-made skin art, 2026-11-09): the page backgrounds `art/page_input.png`, `page_filter.png`, `page_output.png`
-(1280 x 628, the whole plugin area, panels and titles included) and the knob filmstrips `art/knob_strip.png` and
-`art/knob_plain_strip.png` (128 frames of 78 x 78). Replace them with files of the same size; `gen_layout.py` explains how
-they are placed (`PAGE_ART`). Edit `src/engine/dj_params.def` (append only), or `src/dsp/dj_view.h`, then rerun.
+The BETA skin's pictures (2.3.0) come from the user's pictures in `art/src/`: `tools/gen_page_art.py` draws the four page
+backgrounds `art/page_*.png` (1280 x 628, the whole plugin area, banks and titles included) from `beta_page_bg.png` and
+`beta_bank_bg.png`; `tools/beta_knob.py` draws `art/knob_plain_strip.png` (128 frames of 78 x 78) from `beta_knob.png` (and
+`beta_knob_face.png`, the clean face, when it is there); `tools/gen_knob_dots.py` then adds the dot rings (`knob_strip.png`,
+`knob_center_strip.png`). `gen_layout.py` explains how they are placed (`PAGE_ART`). Edit `src/engine/dj_params.def` (append only), or `src/dsp/dj_view.h`, then rerun.
 The generators that draw text (`gen_filter_strips.py`, `gen_readout_strip.py`) take the skin's font from the mpc-vst-plugins checkout
 (`tools/font_path.py`: `$MPC_VST_PLUGINS`, `third_party/`, or the sibling folder). `gen_filter_strips.py` also needs numpy; without it
 `tests/run_tests.sh` says the filter pictures were not checked. Pixels can differ slightly between Pillow/numpy versions

@@ -158,3 +158,27 @@ DJP(GT_ON,    "gt_on",     "Gate On",     SW,  1.0,    "")
  * project saved before it keeps its maximizer). src/dsp/dj_gate.h, dj_maximizer.h. */
 DJP(GT_FLIP,  "gt_flip",   "Gate Flip",   SW,  0.0,    "")
 DJP(MX_ON,    "mx_on",     "Max On",      SW,  1.0,    "")
+
+/* ---- 2.2.1 (the user's spec): the SKIN menu, the UTILITY page's ABOUT bank (under the version, level with the RESET buttons).
+ * ASHEVILLE (the new skin, the default) or BETA (the skin up to 2.2.0). Each is a whole skin in its own folder under Plugin Skins/;
+ * picking one copies its TUI.json and Q-Links files up into Plugin Skins/ and writes its name to Plugin Skins/ui.txt
+ * (mpc-vst-plugins docs/SKIN_VARIANTS.md): MPC reads a skin when the plugin is inserted, so it shows from the next insert.
+ * ui.txt is the truth: this value is read from it on create and is never saved in projects or presets. */
+DJP(SKIN,     "skin",      "Skin",        OPT, 2,      "ASHEVILLE|BETA|MANAGER|OGRE")
+/* 2.2.2 (the user's call): the SKIN menu's note. RELOAD while the skin picked is not the one this instance shows (MPC draws the new
+ * one only after the project is reloaded): the ABOUT bank then shows "SAVE YOUR PROJECT, THEN RELOAD IT TO SEE THE NEW SKIN".
+ * Set by the engine only; never saved, not in presets. */
+DJP(SKIN_NOTE, "skin_note", "Skin Note",  OPT, 0,      "-|RELOAD")
+
+
+/* ---- 2.2.8 (the user): the filters' SLOPE knobs, as CTRL Ogre's: nine equal shares of the knob, 12, 18, 24, 30, 36, 48, 72, 96 dB/oct
+ * and BRICKWALL, the readout under the knob. They replace the 12..BRICK buttons on the FILTER page and are the column's Q-Link 1
+ * (lp_crv / hp_crv were). lp_slope / hp_slope are the slope the filter uses and are saved. Older projects and presets hold only
+ * lp_curve / hp_curve (12|24|36|48|96|BRICK): with no lp_slope in a state, the slope is the one lp_curve names, so they sound as
+ * saved; lp_curve and lp_crv (an older project's automation or Q-Link) still set that slope when they change, but the knob never
+ * moves them (src/engine/dj_engine.c). Init: 12 dB (the middle of the first share), as before.
+ * lp_sview / hp_sview: which slope's curve picture the FILTER page shows (when=), set by the engine; never saved. */
+DJP(LP_SLOPE, "lp_slope",  "LPF Slope",  KNOB, 0.0556, "")
+DJP(HP_SLOPE, "hp_slope",  "HPF Slope",  KNOB, 0.0556, "")
+DJP(LP_SVIEW, "lp_sview",  "LP SlopeView",    OPT,  0,      "12|18|24|30|36|48|72|96|BRICK")
+DJP(HP_SVIEW, "hp_sview",  "HP SlopeView",    OPT,  0,      "12|18|24|30|36|48|72|96|BRICK")

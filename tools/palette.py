@@ -31,3 +31,16 @@ OPTION = "2a002b"      # a menu option's fill (and a closed menu's box): a littl
 
 def rgb(hexstr):
     return tuple(int(hexstr[i:i + 2], 16) for i in (0, 2, 4))
+
+
+# ---- ASHEVILLE (2.2.1): CTRL DJ's look (its tools/palette.py DJ_*), for tools/gen_ash_art.py and gen_layout.py's ASHEVILLE skin
+DJ_FRAME_ON = ("afb1ba", "e9e8f8", "cac8d3")    # a lit square button's frame, outer edge / middle / inner edge (lavender white)
+DJ_FRAME_OFF = ("3c3a46", "5a5868", "4a4856")   # the same, unlit
+DJ_FACE = "1c1c1e"                              # the square button's face; ASHEVILLE's boxes and unselected options
+DJ_TEXT_ON, DJ_TEXT_OFF = "ececf0", "8c8c94"
+DJ_PLATE = "131315"                             # the banks: black faceplate, brushed
+DJ_PANEL_EDGE = "d0d2cf"                        # a bank's rounded border and its title bar (light grey)
+DJ_TITLE_TEXT = "1c1c1e"                        # the title's letters on the bar (black); a selected option's letters
+DJ_SEG_ON = "e9e8f8"                            # a selected option (light, as a lit button's frame)
+DJ_PANEL_R, DJ_TITLE_H = 14, 30                 # the banks' corner radius, the title bar's height
+

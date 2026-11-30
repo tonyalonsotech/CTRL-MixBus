@@ -27,7 +27,7 @@ for t in $targets; do
     *) echo "unknown target $t (aarch64 or armv7)" >&2; exit 1 ;;
   esac
   [ -f "$so" ] || { echo "$so missing: run tools/build_device.sh first" >&2; exit 1; }
-  python3 "$SUB/tools/release.py" --so "$so" --skin "$SKIN" --entry build/pluginlist-entry.xml \
+  python3 "$SUB/tools/release.py" --so "$so" --skin "$SKIN" --entry build/pluginlist-entry.xml --extra LICENSE:LICENSE \
     --version "$VERSION" --about "$ABOUT" --repo tonyalonsotech/CTRL-MixBus --license AGPL-3.0-only --id ctrl-mixbus -o dist
 done
 

@@ -1,13 +1,103 @@
 # Changelog
 
-## 2.2.0 (Release, 2026-11-13): This is the release version including all changes made in beta versions 2.1.1, 2.1.2, 2.1.3, 2.1.4, and 2.1.5.
+## 2.3.0 (2026-11-30): a new BETA skin
 
-- **INPUT page:** STEREO (GAIN, WIDTH, BASS FREQ, BALANCE, each with its button), the new TRANSIENT shaper (ATTACK, PUMP, SUSTAIN, SPEED, with CLIP, -3DB, -6DB, ON/OFF) and GATE (moved from OUTPUT, now before the filters, with FLIP and ON/OFF).
-- **OUTPUT page:** the new COMPRESSOR (THRESHOLD, ATTACK, RELEASE, RATIO, with CLIP, RMS, PEAK, ON/OFF), IN / COMP / MAX / OUT meters, and the MAXIMIZER with an ON/OFF.
-- **Q-Links follow the buttons:** tapping a button switches the Q-Links to its column.
-- **CPU:** benched on an MPC One (Gen2), MPC OS 3.10.1: worst p99 3.1 % and worst block 3.4 % of one audio block, PASS (docs/BENCH.md).
-- **Tested on:** MPC One (Gen2), MPC Live III (Gen2) and Force (Gen1), MPC OS 3.10.1.
-- **Project compatibility:** parameters have only been added. GAIN always applies, and PHASE INVERT works on its own (the old GAIN ON/OFF and PHASE ON/OFF switches are retired).
+- **BETA skin redrawn** (the user's pictures, CTRL MixBus only for now): the user's city workshop behind the banks, filtered to plum, the banks
+  in a deep plum brushed metal (the grain of the user's brushed-metal picture) with a slight shadow inside their borders, and new knobs: purple anodised aluminium with a spun
+  face, a knurled edge and a white line. The dot rings round the knobs are as before. Pick it in UTILITY > ABOUT > SKIN, then save
+  and reload the project.
+- **New on/off buttons in BETA and MANAGER** (the user): OGRE's framed look in each skin's colours, a bright ring round a dark face
+  when on, the same ring dimmed when off (BETA: the knob's purple on dark plum; MANAGER: the Manager purple on its dark blue).
+  ASHEVILLE and OGRE are unchanged.
+- **FILTER page:** its knobs and ON/OFF buttons sit 10 px lower, in every skin.
+- **BETA's Q-Link rings fit their columns again** (the user): they were sized from the other skins' layout, whose columns sit
+  16 px further right, so on BETA each ring was off its knobs (STEREO, TRANSIENT, GATE, LOW-PASS, HIGH-PASS). Every skin's rings
+  are now sized from its own layout.
+- Everything in the 2.2.1 to 2.2.8 test builds, among them the SLOPE knobs (2.2.8).
+
+## 2.2.8 (test build, 2026-11-30): SLOPE knobs
+
+- **FILTER page: each filter's slope is a SLOPE knob** (the user), working as CTRL Ogre's: it steps through **12, 18, 24, 30, 36, 48,
+  72, 96 dB/oct and BRICKWALL** in nine equal turns, the slope under the knob as text. It replaces the 12..BRICK buttons and sits
+  level with the DJ EQ's HIGH knob, so each filter column reads curve, SLOPE, CUTOFF, RESONANCE, ON/OFF. It is the column's
+  Q-Link 1, where the slope was before. Init: 12 dB, as before.
+- **18, 30 and 72 dB/oct are new** (CTRL Ogre's slopes: an odd order adds a one-pole section). A slope change is still click-free.
+- **Older projects and presets keep their sound:** one saved before 2.2.8 loads with the slope it was saved with (12, 24, 36, 48,
+  96 or BRICK); the six older slopes sound exactly as before (checked sample for sample against 2.2.7). Automation or Q-Links an
+  older project has on the old slope controls still set the same slopes.
+- **The curve pictures**: one for each of the nine slopes in every skin. Turning CUTOFF moves the picture in 26 steps (was 40), so
+  the nine slopes take no more memory than the six did.
+
+## 2.2.7 (test build, 2026-11-29)
+
+- **OGRE skin** (the user: every plugin): CTRL Ogre's look as a fourth choice in the SKIN menu (UTILITY > ABOUT) -- the cartoon page background, green brushed banks with a light title tab and a soft inner shadow, black knurled knobs in a silver ring with line markers, grey meters. MANAGER stays the default. As with every skin change: save the project, then reload it.
+
+## 2.2.6 (test build, 2026-11-29): a cleaner MAXIMIZER
+
+- **MAXIMIZER pushed hard no longer tears or clicks** (the user: past about -5 dB of reduction). Its gain used to follow the
+  waveform: within each cycle of a bass note it rose a little and was pulled back at the next peak, a gain step every cycle. It now
+  holds the deepest reduction of the last 25 ms, so the gain stays steady through a note and the release starts once the peaks
+  really fall. Measured on a bass tone limited by 18 dB: distortion -71 dB at 41 Hz (was -18 dB). Still no latency, still never over
+  0 dBFS, and still an exact pass-through at threshold 0 dB. A test keeps it so.
+- The sound otherwise, the controls and saved settings unchanged.
+
+## 2.2.5 (test build, 2026-11-29): dot rings round the knobs
+
+- **Knobs: the user's dot rings in every skin** (ASHEVILLE, BETA and MANAGER): a fixed scale of white dots round each knob, the
+  pointer alone showing the value (the value rings are gone). Centre-focused knobs (the EQ bands; BALANCE, which had no ring, now has the centre dots too) have the same dots with a short line at 12
+  o'clock. Drawn by `tools/gen_knob_dots.py` (ASHEVILLE, BETA) and `tools/mgr_knob.py` (MANAGER) from the user's pictures in
+  `art/src/`.
+- **MANAGER: the banks' background** is the user's dark blue brushed picture (`art/src/mgr_bank_bg.png`), fitted to each bank.
+- The sound, controls and saved settings unchanged.
+
+## 2.2.4 (test build, 2026-11-27): MANAGER is the default skin
+
+- **MANAGER is the default skin** (the user's call): a fresh install opens in it; the SKIN menu still offers the others.
+  An installed copy shows the skin its `Plugin Skins/ui.txt` names, and installing this build writes `manager` there.
+- **MANAGER's meters and dB numbers recoloured** to match: the Manager's deep blue wells and panel-blue unlit segments, lit
+  segments purple, then yellow near the top (red stays red as the warning); dB numbers white.
+
+## 2.2.3 (test build, 2026-11-27): a third skin, MANAGER
+
+- **MANAGER skin** (the user's request, as CTRL Duck 1.1.1): the ASHEVILLE layout in CTRL Manager's colours (dark blue page,
+  panel-blue banks with a muted-purple border and title bar, white titles, flat rounded buttons: dimmed purple off, purple with
+  white letters on), metal knobs (brushed steel, a bevel lit from the top left, a yellow pointer, a purple value ring), and the
+  filter curves recoloured to the same blues and purples. Pick it in UTILITY > ABOUT > SKIN; it shows once the project is saved and
+  reloaded. ASHEVILLE stays the default and is unchanged.
+- The skin set is now built by the shared tools/skinset.py (as CTRL Duck, CTRL Giant, CTRL Hymn): files that two or more skins share
+  are kept once.
+
+## 2.2.2 (Test Build, 2026-11-21): The SKIN Menu Says What To Do
+
+From the user's test of 2.2.1 (ASHEVILLE "looking great"): a new skin shows only after the project is reloaded.
+- After you pick a skin, the ABOUT bank shows **SAVE YOUR PROJECT, THEN RELOAD IT TO SEE THE NEW SKIN** until you do. Picking
+  the skin already on screen takes the message away. (An instant switch is possible only with both skins in one skin file and
+  ASHEVILLE's banks moved back to the old positions; the user chose the message.)
+- The menu's label is now just SKIN.
+- One parameter added at the end (the message's state; never saved).
+
+## 2.2.1 (Test Build, 2026-11-21): Two Skins, ASHEVILLE and BETA
+
+- **ASHEVILLE skin (new, the default):** CTRL DJ's look. The user's dark brushed page background; black brushed banks with rounded
+  corners and a light grey title bar with black titles; the user's knobs (BALANCE uses the knob without a ring); square buttons
+  with their word inside and a light frame when on; dark boxes; selected options light grey with black letters; the filter
+  curves on dark grey. Every control is where it was; the INPUT, FILTER and UTILITY banks are spread evenly across the page.
+- **BETA skin:** the skin up to 2.2.0, unchanged.
+- **SKIN menu** on the UTILITY page, in the ABOUT bank under the version, level with the RESET buttons. A new skin shows once
+  the project is reloaded (found in testing, 2.2.2): MPC reads a skin only when it loads the plugin. The choice
+  is the plugin's own (Plugin Skins/ui.txt), the same for every project; projects and presets never change it.
+- One parameter added at the end (SKIN); nothing else moved, so projects and Q-Link maps load as before.
+
+## 2.2.0 (Release, 2026-11-13)
+
+This release includes all changes introduced in beta versions 2.1.1 through 2.1.5.
+
+- **INPUT page:** Consolidated **STEREO** section with GAIN, WIDTH, BASS FREQ, and BALANCE controls, each with its own ON/OFF button. Added a new **TRANSIENT** shaper with ATTACK, PUMP, SUSTAIN, and SPEED controls, along with CLIP, -3DB, -6DB, and ON/OFF options. The GATE has also been moved from the OUTPUT page to the INPUT page, placing it before the filters. 
+- **OUTPUT page:** Added a new **COMPRESSOR** with THRESHOLD, ATTACK, RELEASE, and RATIO controls, along with CLIP, RMS, PEAK, and ON/OFF options. Added dedicated IN, COMP, MAX, and OUT meters. The MAXIMIZER now also includes an ON/OFF button.
+- **Q-Link controls:** Q-Links now follow the selected button. Tapping a button automatically switches the Q-Links to control the corresponding column.
+- **CPU performance:** Benchmarked on an MPC One (Gen2) running MPC OS 3.10.1. Worst-case p99 CPU usage was 3.1%, with a worst-case single audio block usage of 3.4%. **PASS.** See [docs/BENCH.md](docs/BENCH.md) for benchmark details.
+- **Tested platforms:** MPC One (Gen2), MPC Live III (Gen2), and Force (Gen1), all running MPC OS 3.10.1.
+- **Project compatibility:** Existing projects remain compatible. Parameters have only been added, with no existing parameters removed. GAIN is now always active, and PHASE INVERT operates independently. The previous GAIN ON/OFF and PHASE ON/OFF switches have been retired.
 
 ## 2.1.5 (Test Build, 2026-11-13): Buttons Select Their Q-Link Bank
 

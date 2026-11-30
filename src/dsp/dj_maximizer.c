@@ -13,6 +13,8 @@ void dj_max_init(dj_maximizer_t *m, float fs)
     dj_smooth_init(&m->out, fs, SMOOTH_MS, 1.0f);
     dj_smooth_init(&m->on_mix, fs, DJ_MAX_SWITCH_MS, 1.0f);
     m->on = 1;
+    m->hold_len = (int)(0.001f * DJ_MAX_HOLD_MS * fs / 2.0f);
+    if (m->hold_len < 1) m->hold_len = 1;
     dj_max_set(m, 0.0f, 0.05f, 100.0f, 0.0f);
     dj_max_reset(m);
 }
@@ -33,9 +35,12 @@ void dj_max_reset(dj_maximizer_t *m)
     m->out.v = m->out.t;
     m->on_mix.v = m->on_mix.t;
     m->g = 1.0f;
+    m->hold[0] = m->hold[1] = 1.0;
+    m->hold_n = 0;
     m->in_pk[0] = m->in_pk[1] = 0.0f;
     m->g_min = 1.0f;
 }
+
 
 void dj_max_set_on(dj_maximizer_t *m, int on) { m->on = on ? 1 : 0; dj_smooth_set(&m->on_mix, (float)m->on); }
 
@@ -44,6 +49,7 @@ void dj_max_process(dj_maximizer_t *m, float *l, float *r, int n)
     if (!m->on && dj_smooth_settled(&m->on_mix)) {    /* off: the output trim alone; the limiter at rest, nothing to meter */
         for (int i = 0; i < n; i++) { float o = dj_smooth_next(&m->out); l[i] *= o; r[i] *= o; }
         m->g = 1.0; m->g_min = 1.0; m->in_pk[0] = m->in_pk[1] = 0.0f;
+        m->hold[0] = m->hold[1] = 1.0; m->hold_n = 0;
         return;
     }
     for (int i = 0; i < n; i++) {
@@ -57,8 +63,12 @@ void dj_max_process(dj_maximizer_t *m, float *l, float *r, int n)
 
         float pk = pa > pb ? pa : pb;                 /* linked detector */
         double need = pk > 1.0f ? 1.0 / (double)pk : 1.0;   /* the gain that puts this peak exactly on the ceiling */
-        if (need < m->g) m->g += m->att_a * (need - m->g);
-        else { m->g += m->rel_a * (1.0 - m->g); if (m->g > 1.0 - 1e-7) m->g = 1.0; }   /* settle EXACTLY: back to a pure pass-through */
+        /* (2.2.6) the deepest need of the last DJ_MAX_HOLD_MS (a sliding minimum: this half and the one before) */
+        if (need < m->hold[1]) m->hold[1] = need;
+        if (++m->hold_n >= m->hold_len) { m->hold[0] = m->hold[1]; m->hold[1] = 1.0; m->hold_n = 0; }
+        double target = m->hold[0] < m->hold[1] ? m->hold[0] : m->hold[1];
+        if (target < m->g) m->g += m->att_a * (target - m->g);
+        else { m->g += m->rel_a * (target - m->g); if (target == 1.0 && m->g > 1.0 - 1e-7) m->g = 1.0; }   /* settle EXACTLY */
         if (m->g < m->g_min) m->g_min = m->g;
 
         float g = (float)m->g;
