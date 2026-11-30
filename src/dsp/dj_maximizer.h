@@ -17,6 +17,11 @@
 #include "dj_common.h"
 
 #define DJ_MAX_SWITCH_MS 6.0f
+/* (2.2.6, the user: pushed past about -5 dB of reduction it tore and clicked) the gain no longer follows the waveform: the detector
+ * holds the deepest gain of the last DJ_MAX_HOLD_MS (a sliding minimum: two halves), so within a bass note's cycle the gain stays put
+ * and the release only starts once the peaks really fall (measured: a bass tone limited by 18 dB, the distortion -71 dB at 41 Hz,
+ * was -18 dB). The 0 dBFS ceiling's clip stays, for what the attack lets through. Zero latency, as before. */
+#define DJ_MAX_HOLD_MS 25.0f
 
 typedef struct {
     float fs;
@@ -25,6 +30,8 @@ typedef struct {
     dj_smooth_t mk, out;             /* threshold gain and output trim, linear, smoothed (no zipper noise) */
     double att_a, rel_a;             /* per-sample glide coefficients */
     double g;                        /* limiter gain, <= 1. Double: a float one-pole stalls just short of 1.0 and never settles */
+    double hold[2];                  /* (2.2.6) the sliding minimum's halves: the lowest needed gain in the half before, this half */
+    int hold_n, hold_len;            /* samples into this half, a half's length */
     /* block statistics for the meters (reset by dj_max_take_stats) */
     float in_pk[2];                  /* peak of the signal the limiter saw (after the threshold gain) */
     double g_min;                    /* lowest limiter gain in the block */

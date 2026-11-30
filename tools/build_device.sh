@@ -4,6 +4,12 @@
 # Needs: git, docker (with QEMU/binfmt for arm32/arm64), python3. Output: build/ and build/BUILD_RECORD.txt
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
+# (2026-11-24, the user's rule for every plugin) the version on the ABOUT bank (the MPC skins' VERSION text) and the plugin's own
+# version text (src/: *VERSION_TEXT) are generated from vst.json: stop if either doesn't match it
+V="$(python3 -c 'import json; v = json.load(open("vst.json"))["version"]; print("%d.%d.%d" % (v // 1000, v // 100 % 10, v // 10 % 10))')"
+vbad="$(grep -Ho 'label="VERSION [^"]*"' $(ls layout*.conf | grep -v _desktop) 2>/dev/null | grep -v "\"VERSION $V\"" || true)"
+vbad="$vbad${vbad:+$'\n'}$(grep -rHoE '#define [A-Z_]*VERSION_TEXT "[^"]*"' src 2>/dev/null | grep -v "\"$V\"" || true)"
+[ -z "$vbad" ] || { printf 'vst.json is %s, but:\n%s\nRun tools/gen_params.py and tools/gen_layout.py, then build again.\n' "$V" "$vbad" >&2; exit 1; }
 # mpc-vst-plugins 20f91bf (2026-11-13: MPC OS 3.10.1 plugin.json, the display_rev thread). A git checkout is checked out at PIN;
 # a plain download (no .git) is checked by the content the build uses (wrapper/, adapters/, tools/), PIN_SUM
 PIN=20f91bf064633029c036c0a345f5ebdee888aca2

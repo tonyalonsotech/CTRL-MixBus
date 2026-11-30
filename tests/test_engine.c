@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include "engine.h"
 #include "../src/engine/version.h"
 #include "../src/dsp/dj_view.h"
@@ -83,7 +84,7 @@ static void test_defaults_and_roundtrip(void)
     /* every sound parameter: set a value, read it back; option labels (as presets.json writes them) work too */
     for (int k = 0; k < NROWS; k++) {
         const row_t *r = &ROWS[k];
-        if (is_meter(r)) continue;
+        if (is_meter(r) || !strncmp(r->key, "skin", 4) || strstr(r->key, "_sview")) continue;   /* (the skin: test_skin, it needs a folder; the slope pictures: the engine's, test_slope) */
         if (!strcmp(r->kind, "KNOB")) { setd(a, r->key, 0.37); CHECK(fabs(getd(a, r->key) - 0.37) < 1e-6, "%s knob round trip", r->key); setd(a, r->key, 7.0); CHECK(getd(a, r->key) == 1.0, "%s clamps high", r->key); setd(a, r->key, -3.0); CHECK(getd(a, r->key) == 0.0, "%s clamps low", r->key); }
         else { setp(a, r->key, "1"); CHECK(getd(a, r->key) == 1.0, "%s index 1", r->key); setp(a, r->key, "0"); CHECK(getd(a, r->key) == 0.0, "%s index 0", r->key); setp(a, r->key, "99"); CHECK(getd(a, r->key) <= 5.0, "%s clamps index", r->key); }
     }
@@ -357,7 +358,7 @@ static void test_meters_and_views(void)
     CHECK(getd(a, "in_db_i") == 0.0, "then falls to -inf");
     E->destroy(a);
 
-    /* 1.0.4: the slope on a Q-Link. A Q-Link turns lp_crv (a plain knob the MPC owns); the engine picks lp_curve = round(x 5) and
+    /* (2.2.8: kept for older projects' Q-Links and automation; the SLOPE knob follows, test_slope) 1.0.4: the slope on a Q-Link. A Q-Link turns lp_crv (a plain knob the MPC owns); the engine picks lp_curve = round(x 5) and
      * reports it, so the 12..BRICK buttons follow. A tap on a button moves lp_crv to that slope. */
     a = E->create(NULL);
     CHECK(getd(a, "lp_crv") == 0.0 && getd(a, "lp_curve") == 0, "slope control starts at 12 with the slope");
@@ -387,7 +388,7 @@ static void test_meters_and_views(void)
     CHECK(getd(a, "lp_curve") == 1, "a small turn inside a slope's range keeps it");
     setp(a, "hp_curve", "BRICK"); CHECK(getd(a, "hp_crv") == 1.0, "HP the same (%g)", getd(a, "hp_crv"));
     {   /* not in the state: derived from the slope on load */
-        char st[8192]; gets_(a, "state", st, sizeof st);
+    char st[8192]; gets_(a, "state", st, sizeof st);
         CHECK(strstr(st, "lp_crv") == NULL, "the slope controls are not stored");
         void *c2 = E->create(NULL); setp(c2, "state", st);
         CHECK(getd(c2, "lp_curve") == 1 && fabs(getd(c2, "lp_crv") - 0.2) < 1e-9 && getd(c2, "hp_crv") == 1.0, "loaded: control follows slope");
@@ -761,6 +762,119 @@ static void test_blocks_and_determinism(void)
     E->destroy(c);
 }
 
+/* (2.2.1) the SKIN menu: a pick copies that skin's files up into Plugin Skins/ and names it in ui.txt; the next instance reads it;
+ * a state never switches it; without a folder it does nothing */
+static void write_text(const char *path, const char *text) { FILE *f = fopen(path, "w"); if (f) { fputs(text, f); fclose(f); } }
+static int read_text(const char *path, char *buf, int n) { FILE *f = fopen(path, "r"); if (!f) return 0; int k = (int)fread(buf, 1, (size_t)n - 1, f); buf[k] = 0; fclose(f); return 1; }
+static void test_skin(void)
+{
+    puts("SKIN menu (2.2.1)");
+    char dir[] = "/tmp/ctrl-mixbus-skin-XXXXXX", p[512], b[256];
+    CHECK(mkdtemp(dir) != NULL, "temp folder");
+    snprintf(p, sizeof p, "%s/Plugin Skins", dir); mkdir(p, 0755);
+    const char *names[2] = { "asheville", "beta" };
+    for (int k = 0; k < 2; k++) {
+        snprintf(p, sizeof p, "%s/Plugin Skins/%s", dir, names[k]); mkdir(p, 0755);
+        snprintf(p, sizeof p, "%s/Plugin Skins/%s/TUI.json", dir, names[k]); write_text(p, names[k]);
+        snprintf(p, sizeof p, "%s/Plugin Skins/%s/Q-Links.json", dir, names[k]); write_text(p, names[k]);
+    }
+    void *a = E->create(dir);
+    CHECK(getd(a, "skin") == 2, "no ui.txt: MANAGER, the default (since 2.2.4)");
+    setp(a, "skin", "1");
+    snprintf(p, sizeof p, "%s/Plugin Skins/TUI.json", dir);
+    CHECK(read_text(p, b, sizeof b) && !strcmp(b, "beta"), "BETA picked: its TUI.json copied up (%s)", b);
+    snprintf(p, sizeof p, "%s/Plugin Skins/Q-Links.json", dir);
+    CHECK(read_text(p, b, sizeof b) && !strcmp(b, "beta"), "... and its Q-Links.json");
+    snprintf(p, sizeof p, "%s/Plugin Skins/ui.txt", dir);
+    CHECK(read_text(p, b, sizeof b) && !strcmp(b, "beta\n"), "ui.txt names it (%s)", b);
+    snprintf(p, sizeof p, "%s/Plugin Skins/TUI.json.tmp", dir);
+    FILE *tmpf = fopen(p, "r"); CHECK(tmpf == NULL, "no .tmp left behind"); if (tmpf) fclose(tmpf);
+    CHECK(getd(a, "skin_note") == 1, "a new skin picked: the reload note shows");
+    char st[8192]; gets_(a, "state", st, sizeof st);
+    CHECK(strstr(st, "skin=") == NULL, "the skin is not in the state");
+    void *c = E->create(dir);
+    CHECK(getd(c, "skin") == 1, "the next instance reads BETA from ui.txt");
+    CHECK(getd(c, "skin_note") == 0, "... and shows it: no note");
+    setp(c, "skin_note", "1"); CHECK(getd(c, "skin_note") == 0, "the note is the engine's: a host set changes nothing");
+    setp(c, "state", "mpcdj:2;skin=0;in_gain=700000;");
+    CHECK(getd(c, "skin") == 1, "a state (even one naming a skin) leaves it");
+    setp(c, "skin", "0");
+    snprintf(p, sizeof p, "%s/Plugin Skins/TUI.json", dir);
+    CHECK(read_text(p, b, sizeof b) && !strcmp(b, "asheville"), "ASHEVILLE picked back: its TUI.json copied up");
+    CHECK(getd(c, "skin_note") == 1, "the instance shows BETA, ASHEVILLE picked: the note");
+    setp(c, "skin", "1");
+    CHECK(getd(c, "skin_note") == 0, "BETA picked back (the skin it shows): no note");
+    E->destroy(a); E->destroy(c);
+    void *n = E->create(NULL);
+    setp(n, "skin", "1");
+    CHECK(getd(n, "skin") == 2, "no folder known: the pick does nothing, the menu shows the skin in use");
+    E->destroy(n);
+    snprintf(p, sizeof p, "rm -rf '%s'", dir); CHECK(system(p) == 0, "clean up");
+}
+
+
+/* (2.2.8) the SLOPE knobs: nine slopes as CTRL Ogre's; older projects, presets, automation and Q-Links keep their slope */
+static void slope_is(void *i, const char *f, const char *want, int view, const char *what)
+{
+    char k[40], t[40]; snprintf(k, sizeof k, "%s_slope_display", f); gets_(i, k, t, sizeof t);
+    snprintf(k, sizeof k, "%s_sview", f);
+    CHECK(!strcmp(t, want) && (int)getd(i, k) == view, "%s: %s slope '%s' (want '%s'), picture %d (want %d)", what, f, t, want, (int)getd(i, k), view);
+}
+
+static void test_slope(void)
+{
+    puts("SLOPE knobs (2.2.8)");
+    void *a = E->create(NULL);
+    slope_is(a, "lp", "12 dB", 0, "Init"); slope_is(a, "hp", "12 dB", 0, "Init");
+    /* the knob: nine equal shares, as CTRL Ogre's */
+    static const char *const NINE[9] = { "12 dB", "18 dB", "24 dB", "30 dB", "36 dB", "48 dB", "72 dB", "96 dB", "BRICKWALL" };
+    for (int c = 0; c < 9; c++) {
+        setd(a, "lp_slope", (c + 0.05) / 9.0); slope_is(a, "lp", NINE[c], c, "knob, low edge of its share");
+        setd(a, "hp_slope", (c + 0.95) / 9.0); slope_is(a, "hp", NINE[c], c, "knob, high edge of its share");
+    }
+    setd(a, "lp_slope", 1.0); slope_is(a, "lp", "BRICKWALL", 8, "knob at the top");
+    /* the knob never moves the older controls (they would be recorded as automation beside it) */
+    setp(a, "lp_curve", "12"); setd(a, "lp_slope", 0.4); CHECK(getd(a, "lp_curve") == 0 && getd(a, "lp_crv") == 0.0, "the knob leaves lp_curve and lp_crv alone");
+    /* a state from before 2.2.8 (no lp_slope): the slope its lp_curve names */
+    static const char *const OLD[6] = { "12 dB", "24 dB", "36 dB", "48 dB", "96 dB", "BRICKWALL" };
+    static const int OLDV[6] = { 0, 2, 4, 5, 7, 8 };
+    for (int o = 0; o < 6; o++) {
+        char st[128]; snprintf(st, sizeof st, "mpcdj:2;lp_curve=%d;hp_curve=%d;lp_cut=500000;", o, 5 - o);
+        setp(a, "state", st);
+        slope_is(a, "lp", OLD[o], OLDV[o], "a 2.2.7 state"); slope_is(a, "hp", OLD[5 - o], OLDV[5 - o], "a 2.2.7 state");
+    }
+    setp(a, "state", "mpcdj:1;lp_curve=3;"); slope_is(a, "lp", "48 dB", 5, "a 1.0.4 state"); slope_is(a, "hp", "12 dB", 0, "a 1.0.4 state, hp_curve missing");
+    /* a 2.2.8 state: lp_slope decides, whatever lp_curve holds */
+    setd(a, "lp_slope", 3.5 / 9.0); setd(a, "hp_slope", 6.5 / 9.0);
+    char st[8192]; gets_(a, "state", st, sizeof st);
+    CHECK(strstr(st, "lp_slope=") && strstr(st, "hp_slope=") && !strstr(st, "sview"), "the state holds the knobs, not the pictures");
+    void *b = E->create(NULL); setp(b, "state", st);
+    slope_is(b, "lp", "30 dB", 3, "a 2.2.8 state"); slope_is(b, "hp", "72 dB", 6, "a 2.2.8 state");
+    /* an older project's automation or Q-Link on lp_curve / lp_crv: the same slope, reported */
+    char r[40]; gets_(b, "display_rev", r, sizeof r); unsigned r0 = (unsigned)atoi(r);
+    setp(b, "lp_curve", "96"); slope_is(b, "lp", "96 dB", 7, "lp_curve automation");
+    gets_(b, "display_rev", r, sizeof r); CHECK((unsigned)atoi(r) != r0, "and the knob's move is reported");
+    setp(b, "lp_curve", "96"); slope_is(b, "lp", "96 dB", 7, "the host's echo");
+    setd(b, "lp_slope", 0.15); setp(b, "lp_curve", "96"); slope_is(b, "lp", "18 dB", 1, "lp_curve set again to the value it holds changes nothing");
+    setd(b, "hp_crv", 0.2); slope_is(b, "hp", "24 dB", 2, "an older Q-Link on hp_crv (0.2 = 24)");
+    setd(b, "hp_crv", 0.21); slope_is(b, "hp", "24 dB", 2, "hp_crv within the same slope");
+    setd(b, "hp_slope", 0.0); setd(b, "hp_crv", 0.22); slope_is(b, "hp", "12 dB", 0, "hp_crv moving within a slope leaves the knob alone");
+    setd(b, "hp_crv", 1.0); slope_is(b, "hp", "BRICKWALL", 8, "hp_crv at the top");
+    /* the Init preset (presets.json: lp_curve "12" ... then lp_slope) */
+    setd(b, "lp_slope", 0.9); setp(b, "lp_curve", "12"); setd(b, "lp_crv", 0.0); setd(b, "lp_slope", 0.0556);
+    slope_is(b, "lp", "12 dB", 0, "the Init preset");
+    /* the host cannot set the pictures */
+    setp(b, "lp_sview", "5"); CHECK(getd(b, "lp_sview") == 0, "lp_sview follows the knob only");
+    /* an older state and the same settings made with the knob sound the same, bit for bit */
+    void *c = E->create(NULL), *d = E->create(NULL);
+    setp(c, "state", "mpcdj:2;lp_curve=3;lp_cut=400000;lp_res=500000;hp_curve=1;hp_cut=300000;");
+    setp(d, "state", "mpcdj:2;lp_slope=611111;lp_cut=400000;lp_res=500000;hp_slope=277778;hp_cut=300000;");
+    long pc = 0, pd = 0; int16_t oc[256], od[256]; int same = 1;
+    for (int blk = 0; blk < 40; blk++) { run_tone(c, 9000, 1500, 128, &pc, oc); run_tone(d, 9000, 1500, 128, &pd, od); if (memcmp(oc, od, sizeof oc)) same = 0; }
+    CHECK(same, "a 2.2.7 state (48 and 24 dB) sounds as the knobs at 48 and 24 dB");
+    E->destroy(a); E->destroy(b); E->destroy(c); E->destroy(d);
+}
+
 int main(void)
 {
     E = mpc_engine();
@@ -775,6 +889,8 @@ int main(void)
     test_compressor();
     test_retired_switches();
     test_flip_and_max_on();
+    test_skin();
+    test_slope();
     printf("UTILITY diagnostics (2.0.2)\n");
     {
         void *u = E->create(NULL);

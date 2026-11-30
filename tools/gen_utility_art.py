@@ -73,7 +73,7 @@ def logo():
 
 
 def main():
-    outs = {OUT_PAGE: page(), OUT_LOGO: logo()}
+    outs = {OUT_LOGO: logo()}   # (2.3.0) art/page_utility.png: tools/gen_page_art.py draws every BETA page
     bad = []
     for path, im in outs.items():
         if "--check" in sys.argv:
@@ -85,7 +85,7 @@ def main():
     if "--check" in sys.argv:
         if bad:
             sys.exit("%s out of date (run tools/gen_utility_art.py)" % ", ".join(bad))
-        print("art/page_utility.png, art/logo_about.png up to date")
+        print("art/logo_about.png up to date")
 
 
 if __name__ == "__main__":

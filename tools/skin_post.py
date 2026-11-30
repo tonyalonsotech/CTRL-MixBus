@@ -14,6 +14,12 @@ building the skin; a non-zero exit fails the build). From CTRL Giant (2026-11-12
      button's names its own parameter, which no bank holds, so it did nothing. tools/qlink_follow.py gives each button, option
      segment and menu field a copy of its definition whose "Q-Link" action names its column's first Q-Link control instead (the
      column it stands in; or gen_layout.QLINK_BUTTONS, by hand).
+  6. (2.2.1, the user's spec; MANAGER 2.2.3) the skins, ASHEVILLE (the default), BETA (the skin up to 2.2.0) and MANAGER, picked
+     from the UTILITY page's SKIN menu: vst.json builds ASHEVILLE (layout.conf); tools/skinset.py (shared with the other CTRL
+     plugins since 2.2.3) then builds the others from layout_<skin>.conf the same way (the platform's shadow_skin.write_skin,
+     then items 1-5), and merges them into one skin folder with the platform's tools/make_skinset.py: Plugin Skins/<skin>/, the
+     active one's TUI.json and Q-Links files at the top and ui.txt naming it (mpc-vst-plugins docs/SKIN_VARIANTS.md; the
+     engine's SKIN menu copies the picked one's up).
 The result is checked: every component type a page uses still has a definition.
 
     tools/skin_post.py "<skin dir>"     (the folder that holds "Plugin Skins/TUI.json")
@@ -70,8 +76,9 @@ def backdrops(tui, defs):
                                        "hideQLinkBounds": True, "componentsData": [focus]}}
 
 
-def main():
-    path = os.path.join(sys.argv[1], "Plugin Skins", "TUI.json")
+def post(skin_dir):
+    """Items 1-5 on one built skin."""
+    path = os.path.join(skin_dir, "Plugin Skins", "TUI.json")
     before = os.path.getsize(path)
     tui = json.load(open(path, encoding="utf-8"))
     defs = tui["pageData"]["componentDefinitions"]["localComponentDefinitions"]
@@ -100,9 +107,14 @@ def main():
     walk(tui)
 
     import gen_layout as G   # its ring settings, if any (the default: every page's rings take in names and readouts)
-    rings = qlink_rings.sized_rings(tui, kept, getattr(G, "QLINK_RING_FULL", None), getattr(G, "RING_EXTRA", None))
-    follow = qlink_follow.follow(tui, kept, os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                                 getattr(G, "QLINK_BUTTONS", None), getattr(G, "QLINK_FOLLOW_OFF", ()))
+    # (2.3.0) the rings and the buttons' columns from the skin's own layout: tools/skinset.py runs this with SKIN=<skin> for each skin
+    # built from layout_<skin>.conf (until 2.2.8 every skin's came from layout.conf, ASHEVILLE's, so BETA's columns, 16 px further
+    # left, got rings that did not fit their knobs)
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    lay = os.path.join(root, "layout_%s.conf" % os.environ.get("SKIN", ""))
+    lay = lay if os.environ.get("SKIN") and os.path.exists(lay) else None
+    rings = qlink_rings.sized_rings(tui, kept, getattr(G, "QLINK_RING_FULL", None), getattr(G, "RING_EXTRA", None), layout_conf=lay)
+    follow = qlink_follow.follow(tui, kept, root, getattr(G, "QLINK_BUTTONS", None), getattr(G, "QLINK_FOLLOW_OFF", ()), layout_conf=lay)
     follow = sum(len(v) for c in follow.values() for v in c.values())
     kept.append(backdrops(tui, kept))
     have = {d["key"] for d in kept}
@@ -128,6 +140,19 @@ def main():
     open(path, "w", encoding="utf-8").write(text)
     print("skin_post: %d definitions merged into %d; TUI.json %.1f MB -> %.1f MB; %d menu backdrops; %d Q-Link rings; "
           "%d buttons select their Q-Link bank" % (len(defs), len(kept), before / 1e6, len(text) / 1e6, backdrops.count, rings, follow))
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def main():
+    """Items 1-5 on this build, then (2.2.3) the skin set: every other skin (BETA, MANAGER) built beside it and all merged by the shared
+    tools/skinset.py (as the other CTRL plugins; it runs this script on each with SKIN=<skin>, SKIN_POST_ONLY=1)."""
+    import skinset as SS
+    post(sys.argv[1])
+    if os.environ.get("MIXBUS_POST_ONLY") or SS.post_only():
+        return
+    SS.make(sys.argv[1], os.path.abspath(__file__))
 
 
 if __name__ == "__main__":

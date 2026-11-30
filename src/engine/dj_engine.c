@@ -98,6 +98,8 @@ typedef struct {
     dj_readout_t rd[RD_COUNT];       /* the dB numbers under the meters (RD_GR holds the reduction, >= 0) */
     int last_frame[N_METER_FRAMES];
     unsigned rev;                    /* display_rev: bumped when a meter's filmstrip frame or a curve picture changed */
+    char dir[512];                   /* (2.2.1) the plugin's folder (vst.json MODULE_SUBDIR "."), "" = unknown: the SKIN menu */
+    int skin_shown;                  /* (2.2.2) the skin this instance shows: the one named in ui.txt when it was created */
     int view[2];                     /* filter-curve strip frame of LP, HP (last reported, to know when display_rev must move) */
     /* the UTILITY page (2.0.2): DSP -- this plugin's time per block against the block's length; SIGNAL -- peaks since RESET */
     double load_us;                  /* smoothed, in us of a 128-frame block */
@@ -199,11 +201,25 @@ static void gate_apply(inst_t *s)
                 dj_taper_hold_ms((float)s->v[P_GT_HOLD]), dj_taper_release_ms((float)s->v[P_GT_REL]));
 }
 
-/* the slope control a Q-Link turns (lp_crv / hp_crv, 0..1) and its slope option: round(value x 5), 0 = 12 ... 5 = BRICK */
-static int crv_curve(double k) { int c = (int)floor(k * (DJ_FLT_NUM_CURVES - 1) + 0.5); return c < 0 ? 0 : c > DJ_FLT_NUM_CURVES - 1 ? DJ_FLT_NUM_CURVES - 1 : c; }
+/* (2.2.8) the SLOPE knobs (lp_slope / hp_slope, 0..1), as CTRL Ogre's: nine equal shares of the knob, 0 = 12 dB/oct ... 8 = BRICKWALL
+ * (the filter's curve number, src/dsp/dj_filter.h); a slope set from elsewhere puts the knob in the middle of its share */
+static int slope_curve(double k) { int c = (int)(k * DJ_FLT_NUM_CURVES); return c < 0 ? 0 : c > DJ_FLT_NUM_CURVES - 1 ? DJ_FLT_NUM_CURVES - 1 : c; }
+static double slope_knob(int c) { return (c + 0.5) / DJ_FLT_NUM_CURVES; }
+static int slope_of(int id) { return (id == P_LP_CURVE || id == P_LP_CRV) ? P_LP_SLOPE : P_HP_SLOPE; }
+/* Up to 2.2.7 the slope was the option lp_curve / hp_curve (12|24|36|48|96|BRICK), and a Q-Link turned lp_crv / hp_crv (0..1:
+ * round(value x 5) = that option). Both stay (the parameter list is released), as inputs only: an older project or preset
+ * (lp_curve, no lp_slope) or its automation and Q-Links set the same slope among the nine. */
+#define OLD_CURVES 6
+static const int OLD_CURVE[OLD_CURVES] = { 0, 2, 4, 5, 7, 8 };   /* 12, 24, 36, 48, 96, BRICK -> their place in the nine */
+static int old_curve(double opt) { int o = (int)opt; return OLD_CURVE[o < 0 ? 0 : o > OLD_CURVES - 1 ? OLD_CURVES - 1 : o]; }
+static int crv_curve(double k) { int c = (int)floor(k * (OLD_CURVES - 1) + 0.5); return c < 0 ? 0 : c > OLD_CURVES - 1 ? OLD_CURVES - 1 : c; }
 static int crv_of(int curve_id) { return curve_id == P_LP_CURVE ? P_LP_CRV : P_HP_CRV; }
 static int curve_of(int crv_id) { return crv_id == P_LP_CRV ? P_LP_CURVE : P_HP_CURVE; }
-static int no_state(int id) { return !IS_VALUE(PDEF[id].kind) || id == P_LP_CRV || id == P_HP_CRV; }   /* displays, buttons, derived: never stored */
+static int no_state(int id)   /* displays, buttons, derived, the skin choice (Plugin Skins/ui.txt holds it): never stored */
+{
+    return !IS_VALUE(PDEF[id].kind) || id == P_LP_CRV || id == P_HP_CRV || id == P_SKIN || id == P_SKIN_NOTE
+        || id == P_LP_SVIEW || id == P_HP_SVIEW;
+}
 
 /* push parameter `id`'s value into the DSP modules (any thread that holds the engine lock) */
 static void apply(inst_t *s, int id)
@@ -227,12 +243,16 @@ static void apply(inst_t *s, int id)
     case P_LP_ON: case P_LP_CUT:
         /* a fully open low-pass (knob at the top) is bypassed too, so the stage costs nothing when it does nothing */
         dj_xfade_set(&s->xf[S_LP], on(s, P_LP_ON) && v[P_LP_CUT] < 0.999);
-        dj_filter_set(&s->lp, (float)v[P_LP_CUT], (float)v[P_LP_RES], (int)v[P_LP_CURVE]); break;
-    case P_LP_RES: case P_LP_CURVE: dj_filter_set(&s->lp, (float)v[P_LP_CUT], (float)v[P_LP_RES], (int)v[P_LP_CURVE]); break;
+        dj_filter_set(&s->lp, (float)v[P_LP_CUT], (float)v[P_LP_RES], slope_curve(v[P_LP_SLOPE])); break;
+    case P_LP_RES: case P_LP_SLOPE: dj_filter_set(&s->lp, (float)v[P_LP_CUT], (float)v[P_LP_RES], slope_curve(v[P_LP_SLOPE]));
+        if ((int)v[P_LP_SVIEW] != slope_curve(v[P_LP_SLOPE])) { s->v[P_LP_SVIEW] = slope_curve(v[P_LP_SLOPE]); s->rev++; }   /* its picture */
+        break;
     case P_HP_ON: case P_HP_CUT:
         dj_xfade_set(&s->xf[S_HP], on(s, P_HP_ON) && v[P_HP_CUT] > 0.001);
-        dj_filter_set(&s->hp, (float)v[P_HP_CUT], (float)v[P_HP_RES], (int)v[P_HP_CURVE]); break;
-    case P_HP_RES: case P_HP_CURVE: dj_filter_set(&s->hp, (float)v[P_HP_CUT], (float)v[P_HP_RES], (int)v[P_HP_CURVE]); break;
+        dj_filter_set(&s->hp, (float)v[P_HP_CUT], (float)v[P_HP_RES], slope_curve(v[P_HP_SLOPE])); break;
+    case P_HP_RES: case P_HP_SLOPE: dj_filter_set(&s->hp, (float)v[P_HP_CUT], (float)v[P_HP_RES], slope_curve(v[P_HP_SLOPE]));
+        if ((int)v[P_HP_SVIEW] != slope_curve(v[P_HP_SLOPE])) { s->v[P_HP_SVIEW] = slope_curve(v[P_HP_SLOPE]); s->rev++; }
+        break;
     case P_GT_THR: case P_GT_ON:   /* the minimum threshold or (2.1.2) its ON/OFF switch the gate off, click-free */
         dj_xfade_set(&s->xf[S_GATE], on(s, P_GT_ON) && v[P_GT_THR] > GATE_OFF_KNOB);
         gate_apply(s); break;
@@ -329,12 +349,78 @@ static void refresh_views(inst_t *s)
 }
 
 /* ---------------------------------------------------------------------------------------------------------- */
+/* ---- the SKIN menu (2.2.1; mpc-vst-plugins docs/SKIN_VARIANTS.md) ----
+ * <dir>/Plugin Skins/<name>/ holds each whole skin (tools/skin_post.py builds them); the files MPC reads at insert are the active
+ * one's TUI.json and Q-Links files copied up into <dir>/Plugin Skins/, and ui.txt names it. Never from process(): a set_param. */
+static const char *const SKIN_NAME[] = { "asheville", "beta", "manager", "ogre" };   /* = the SKIN options, the folder names (MANAGER: 2.2.3) */
+#define N_SKINS ((int)(sizeof SKIN_NAME / sizeof SKIN_NAME[0]))
+
+static int copy_file(const char *src, const char *dst)
+{
+    FILE *in = fopen(src, "rb");
+    if (!in) return 0;
+    FILE *out = fopen(dst, "wb");
+    if (!out) { fclose(in); return 0; }
+    char b[8192];
+    size_t n;
+    int ok = 1;
+    while ((n = fread(b, 1, sizeof b, in)) > 0) if (fwrite(b, 1, n, out) != n) { ok = 0; break; }
+    if (ferror(in)) ok = 0;
+    fclose(in);
+    if (fclose(out) != 0) ok = 0;
+    return ok;
+}
+
+/* make skin k the one MPC reads at the next insert: each file via a .tmp and rename(), never a half-written one; 1 = done */
+static int skin_apply(const inst_t *s, int k)
+{
+    static const char *const FILES[] = { "TUI.json", "Q-Links.json", "Q-Links - 8by1.json" };
+    char src[700], dst[700], tmp[720];
+    int ok = 0;
+    if (!s->dir[0] || k < 0 || k >= N_SKINS) return 0;
+    for (size_t f = 0; f < sizeof FILES / sizeof FILES[0]; f++) {
+        snprintf(src, sizeof src, "%s/Plugin Skins/%s/%s", s->dir, SKIN_NAME[k], FILES[f]);
+        snprintf(dst, sizeof dst, "%s/Plugin Skins/%s", s->dir, FILES[f]);
+        snprintf(tmp, sizeof tmp, "%s.tmp", dst);
+        FILE *probe = fopen(src, "rb");
+        if (!probe) continue;                                          /* that skin has no such file */
+        fclose(probe);
+        if (copy_file(src, tmp) && rename(tmp, dst) == 0) ok = 1;
+        else { remove(tmp); return 0; }
+    }
+    if (!ok) return 0;
+    snprintf(dst, sizeof dst, "%s/Plugin Skins/ui.txt", s->dir);
+    snprintf(tmp, sizeof tmp, "%s.tmp", dst);
+    FILE *f = fopen(tmp, "w");
+    if (!f) return 0;
+    fprintf(f, "%s\n", SKIN_NAME[k]);
+    if (fclose(f) != 0 || rename(tmp, dst) != 0) { remove(tmp); return 0; }
+    return 1;
+}
+
+/* the skin named in ui.txt (the default when there is none, or it names no skin we know) */
+static int skin_read(const inst_t *s)
+{
+    char path[700], line[64] = "";
+    if (!s->dir[0]) return (int)PDEF[P_SKIN].def;
+    snprintf(path, sizeof path, "%s/Plugin Skins/ui.txt", s->dir);
+    FILE *f = fopen(path, "r");
+    if (!f) return (int)PDEF[P_SKIN].def;
+    if (!fgets(line, sizeof line, f)) line[0] = 0;
+    fclose(f);
+    line[strcspn(line, "\r\n")] = 0;
+    for (int k = 0; k < N_SKINS; k++) if (!strcasecmp(line, SKIN_NAME[k])) return k;
+    return (int)PDEF[P_SKIN].def;
+}
+
 static void *create(const char *data_dir)
 {
-    (void)data_dir;                                     /* the plugin keeps no files: the MPC stores presets and projects */
     inst_t *s = calloc(1, sizeof *s);
     if (!s) return NULL;
+    if (data_dir && data_dir[0]) snprintf(s->dir, sizeof s->dir, "%s", data_dir);   /* "": unknown, the SKIN menu does nothing */
     for (int i = 0; i < P_COUNT; i++) s->v[i] = PDEF[i].def;
+    s->v[P_SKIN] = skin_read(s);
+    s->skin_shown = (int)s->v[P_SKIN];
     dj_gain_init(&s->gin, DJ_FS);
     dj_phase_init(&s->phase, DJ_FS); dj_width_init(&s->width, DJ_FS); dj_bassmono_init(&s->bass, DJ_FS);
     dj_balance_init(&s->bal, DJ_FS); dj_eq_init(&s->eq, DJ_FS);
@@ -383,6 +469,7 @@ static void state_read(inst_t *s, const char *text)
     if (!v1 && strncmp(text, STATE_TAG, strlen(STATE_TAG)) != 0) return;   /* not ours (or a newer format): leave everything alone */
     double nv[P_COUNT];
     for (int i = 0; i < P_COUNT; i++) nv[i] = PDEF[i].def;
+    int has_slope[2] = { 0, 0 };                       /* (2.2.8) lp_slope / hp_slope in the text (written from 2.2.8 on) */
     const char *p = text + strlen(STATE_TAG);
     while (*p) {
         const char *eq = strchr(p, '='), *end = strchr(p, ';');
@@ -394,6 +481,7 @@ static void state_read(inst_t *s, const char *text)
                 memcpy(key, p, kl); key[kl] = 0;
                 int id = find_key(key);
                 if (id >= 0 && !no_state(id)) {
+                    if (id == P_LP_SLOPE || id == P_HP_SLOPE) has_slope[id == P_HP_SLOPE] = 1;
                     long val = strtol(eq + 1, NULL, 10);
                     if (PDEF[id].kind == K_SW && v1) nv[id] = val >= 1 ? 1.0 : 0.0;           /* 1.0.4 and before: 0/1 */
                     else if (PDEF[id].kind == K_KNOB || PDEF[id].kind == K_SW) nv[id] = val < 0 ? 0.0 : val > 1000000 ? 1.0 : (double)val / 1000000.0;
@@ -403,13 +491,25 @@ static void state_read(inst_t *s, const char *text)
         }
         p = *end ? end + 1 : end;
     }
-    nv[P_LP_CRV] = nv[P_LP_CURVE] / (DJ_FLT_NUM_CURVES - 1);                        /* the Q-Link slope controls follow */
-    nv[P_HP_CRV] = nv[P_HP_CURVE] / (DJ_FLT_NUM_CURVES - 1);
+    nv[P_LP_CRV] = nv[P_LP_CURVE] / (OLD_CURVES - 1);                                /* the older Q-Link slope controls follow */
+    nv[P_HP_CRV] = nv[P_HP_CURVE] / (OLD_CURVES - 1);
+    /* (2.2.8) a state from before the SLOPE knobs: the slope its lp_curve / hp_curve names, so it sounds as it was saved */
+    if (!has_slope[0]) nv[P_LP_SLOPE] = slope_knob(old_curve(nv[P_LP_CURVE]));
+    if (!has_slope[1]) nv[P_HP_SLOPE] = slope_knob(old_curve(nv[P_HP_CURVE]));
+    nv[P_LP_SVIEW] = s->v[P_LP_SVIEW]; nv[P_HP_SVIEW] = s->v[P_HP_SVIEW];          /* apply() moves them (and reports it) */
     if ((nv[P_CP_RMS] >= 0.5) == (nv[P_CP_PEAK] >= 0.5)) { nv[P_CP_RMS] = 0.0; nv[P_CP_PEAK] = 1.0; }   /* exactly one detector: PEAK */
+    nv[P_SKIN] = s->v[P_SKIN];                                                      /* (2.2.1) a state never switches the skin */
+    nv[P_SKIN_NOTE] = s->v[P_SKIN_NOTE];
     for (int i = 0; i < P_COUNT; i++) if (IS_VALUE(PDEF[i].kind)) s->v[i] = nv[i];   /* assign all, then apply all: */
     for (int i = 0; i < P_COUNT; i++) if (IS_VALUE(PDEF[i].kind)) apply(s, i);        /* a stage sees one consistent set */
     refresh_views(s);
     s->rev++;
+}
+
+/* (2.2.8) an older slope control set a slope (0..8): the SLOPE knob moves to the middle of its share, and is reported */
+static void slope_follows(inst_t *s, int sid, int c)
+{
+    if (slope_curve(s->v[sid]) != c) { s->v[sid] = slope_knob(c); apply(s, sid); refresh_views(s); s->rev++; }
 }
 
 static void set_param(void *inst, const char *key, const char *val)
@@ -426,8 +526,18 @@ static void set_param(void *inst, const char *key, const char *val)
         }
         return;
     }
+    if (id == P_SKIN_NOTE) return;                                     /* (2.2.2) the engine's own: the host's echo changes nothing */
+    if (id == P_LP_SVIEW || id == P_HP_SVIEW) return;                  /* (2.2.8) the engine's own too: they follow the SLOPE knobs */
     double old = s->v[id];
     s->v[id] = parse_value(&PDEF[id], val);
+    if (id == P_SKIN) {                                                /* (2.2.1) a skin picked: it shows from the next insert */
+        if (s->v[id] != old && !skin_apply(s, (int)s->v[id])) s->v[id] = old;   /* could not switch: the menu shows the skin in use */
+        if (s->v[id] != old) s->rev++;
+        else if (s->v[id] != parse_value(&PDEF[id], val)) s->rev++;     /* (reported back, so the menu snaps to it) */
+        double note = (int)s->v[id] != s->skin_shown;                 /* (2.2.2) a new skin: "save, then reload the project" */
+        if (note != s->v[P_SKIN_NOTE]) { s->v[P_SKIN_NOTE] = note; s->rev++; }
+        return;
+    }
     apply(s, id);
     refresh_views(s);
     /* A switch or an option list: the wrapper settles a Q-Link move (a value between options) to the next option, while MPC keeps
@@ -438,15 +548,17 @@ static void set_param(void *inst, const char *key, const char *val)
     if ((PDEF[id].kind == K_TOG || PDEF[id].kind == K_OPT) && s->v[id] != old) s->rev++;
     /* RMS / PEAK: the other button follows, and is reported so the screen shows it */
     if ((id == P_CP_RMS || id == P_CP_PEAK) && detector_pair(s, id)) { cp_apply(s); s->rev++; }
-    /* the filter slope: a Q-Link turn of lp_crv picks the slope option; a tap (or preset, automation) on the option moves lp_crv
-     * to that slope. Either way the other one is reported (display_rev), only when it really changes, so the host's echo of the
-     * report changes nothing and no round trip follows. */
+    /* The older slope controls (an older project's automation or Q-Link, or an older preset), as up to 2.2.7: a turn of lp_crv picks
+     * the option lp_curve, a change of lp_curve moves lp_crv to it, either way the other reported (display_rev) only when it really
+     * changes, so the host's echo starts no round trip. (2.2.8) And when lp_curve really changes, the SLOPE knob moves to the same
+     * slope and is reported. The knob never moves them: reported, they would be recorded as automation beside the knob's. */
     if (id == P_LP_CRV || id == P_HP_CRV) {
         int cid = curve_of(id), c = crv_curve(s->v[id]);
-        if (c != (int)s->v[cid]) { s->v[cid] = c; apply(s, cid); refresh_views(s); s->rev++; }
+        if (c != (int)s->v[cid]) { s->v[cid] = c; s->rev++; slope_follows(s, slope_of(id), old_curve(c)); }
     } else if (id == P_LP_CURVE || id == P_HP_CURVE) {
         int kid = crv_of(id);
-        if (crv_curve(s->v[kid]) != (int)s->v[id]) { s->v[kid] = s->v[id] / (DJ_FLT_NUM_CURVES - 1); s->rev++; }
+        if (crv_curve(s->v[kid]) != (int)s->v[id]) { s->v[kid] = s->v[id] / (OLD_CURVES - 1); s->rev++; }
+        if (s->v[id] != old) slope_follows(s, slope_of(id), old_curve(s->v[id]));
     }
 }
 
@@ -463,8 +575,12 @@ static int fmt_knob(const inst_t *s, int id, char *buf, int len)
     case P_LP_CUT: case P_HP_CUT: return dj_fmt_hz(buf, len, dj_filter_cut_hz(n));
     case P_LP_RES: case P_HP_RES: return dj_fmt_percent(buf, len, n);
     case P_LP_CRV: case P_HP_CRV: {
-        static const char *const SLOPE[DJ_FLT_NUM_CURVES] = { "12 dB", "24 dB", "36 dB", "48 dB", "96 dB", "BRICK" };
+        static const char *const SLOPE[OLD_CURVES] = { "12 dB", "24 dB", "36 dB", "48 dB", "96 dB", "BRICK" };
         return snprintf(buf, (size_t)len, "%s", SLOPE[crv_curve(s->v[id])]);
+    }
+    case P_LP_SLOPE: case P_HP_SLOPE: {                /* (2.2.8) as CTRL Ogre's SLOPE */
+        static const char *const SLOPE[DJ_FLT_NUM_CURVES] = { "12 dB", "18 dB", "24 dB", "30 dB", "36 dB", "48 dB", "72 dB", "96 dB", "BRICKWALL" };
+        return snprintf(buf, (size_t)len, "%s", SLOPE[slope_curve(s->v[id])]);
     }
     case P_IN_ON: case P_PH_INV: case P_PH_ON: case P_WD_ON: case P_BM_ON: case P_BAL_ON: case P_EQ_ON: case P_LP_ON: case P_HP_ON:
     case P_TS_CLIP: case P_TS_M3: case P_TS_M6: case P_TS_ON: case P_CP_CLIP: case P_CP_RMS: case P_CP_PEAK: case P_CP_ON: case P_GT_ON: case P_GT_FLIP: case P_MX_ON:

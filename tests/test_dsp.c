@@ -214,7 +214,7 @@ static void test_eq(void)
 static void test_filters(void)
 {
     puts("filters");
-    static const int N[DJ_FLT_NUM_CURVES] = { 2, 4, 6, 8, 16, 32 };
+    static const int N[DJ_FLT_NUM_CURVES] = { 2, 3, 4, 5, 6, 8, 12, 16, 32 };   /* (2.2.8) 18, 30 and 72 dB added */
     const double fc = 1000.0, n_fc = log(fc / 20.0) / log(1000.0);
     for (int c = 0; c < DJ_FLT_NUM_CURVES; c++) {
         dj_filter_t f; dj_filter_init(&f, FS, DJ_FLT_LP);
@@ -304,9 +304,12 @@ static void test_filters(void)
     dj_filter_set(&f, 0.5f, 0.0f, 4); dj_filter_process(&f, l, r, 8);
     dj_filter_set(&f, 0.5f, 0.0f, 2); dj_filter_process(&f, l, r, 8);
     CHECK(f.curve == 2 && f.next_curve < 0, "a change undone during the warm-up is dropped (curve %d, next %d)", f.curve, f.next_curve);
-    dj_filter_set(&f, 0.5f, 0.0f, 5);
+    dj_filter_set(&f, 0.5f, 0.0f, 8);
     for (int k = 0; k < 20; k++) dj_filter_process(&f, l, r, BLK);
-    CHECK(f.curve == 5 && f.sections == 16 && f.next_curve < 0, "a change completes within 35 ms (curve %d)", f.curve);
+    CHECK(f.curve == 8 && f.sections == 16 && !f.odd && f.next_curve < 0, "a change completes within 35 ms (curve %d)", f.curve);
+    dj_filter_set(&f, 0.5f, 0.0f, 3);                                       /* (2.2.8) to an odd order: 30 dB/oct */
+    for (int k = 0; k < 20; k++) dj_filter_process(&f, l, r, BLK);
+    CHECK(f.curve == 3 && f.sections == 2 && f.odd && f.next_curve < 0, "30 dB/oct: two sections and the one-pole (curve %d)", f.curve);
 }
 
 static void test_gate(void)
@@ -449,6 +452,30 @@ static void test_maximizer(void)
         }
     }
     CHECK(maxdiff < 1e-4f, "limiter gain must be identical on both channels (diff %g)", (double)maxdiff);
+
+    /* (2.2.6, the user: pushed past about -5 dB of reduction it tore and clicked) a bass tone limited hard: the gain holds through each
+     * cycle (src/dsp/dj_maximizer.h DJ_MAX_HOLD_MS), so the sound is the input scaled, not torn -- the residual after the best gain
+     * in each 20 ms is under -60 dB (it was -18 dB at 41 Hz, 16 dB of reduction) */
+    for (int fq = 0; fq < 2; fq++) {
+        const double hz = fq ? 41.0 : 110.0;
+        dj_max_init(&m, FS); dj_max_set(&m, -20.0f, 0.05f, 100.0f, 0.0f); dj_max_reset(&m);
+        static float in_[3 * 44032], out_[3 * 44032];
+        int N = 3 * 44032;
+        for (int i = 0; i < N; i++) in_[i] = (float)(0.6 * sin(2 * DJ_PI * hz * i / FS) + 0.25 * sin(2 * DJ_PI * 660.0 * i / FS));
+        for (int i = 0; i < N; i += BLK) {
+            for (int j = 0; j < BLK; j++) l[j] = r[j] = in_[i + j];
+            dj_max_process(&m, l, r, BLK);
+            for (int j = 0; j < BLK; j++) out_[i + j] = l[j];
+        }
+        double e = 0, sg = 0;
+        for (int w0 = N / 3; w0 + 882 <= N; w0 += 882) {
+            double xy = 0, xx = 0;
+            for (int i = w0; i < w0 + 882; i++) { xy += in_[i] * out_[i]; xx += in_[i] * in_[i]; }
+            for (int i = w0; i < w0 + 882; i++) { double d = out_[i] - xy / xx * in_[i]; e += d * d; sg += out_[i] * out_[i]; }
+        }
+        double dist = 10 * log10(e / sg), gr = -20 * log10(m.g);
+        CHECK(gr > 15.0 && dist < -60.0, "%g Hz limited by %.1f dB: distortion %.1f dB (must be under -60)", hz, gr, dist);
+    }
 
     /* release: after a burst the gain returns to unity and quiet material passes untouched again */
     dj_max_init(&m, FS); dj_max_set(&m, 0.0f, 0.05f, 50.0f, 0.0f); dj_max_reset(&m);

@@ -84,3 +84,9 @@ cgr_db_t
 gt_on
 gt_flip
 mx_on
+skin
+skin_note
+lp_slope
+hp_slope
+lp_sview
+hp_sview

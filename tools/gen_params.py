@@ -70,6 +70,8 @@ def presets_json(rows):
     for r in rows:
         if r["kind"] not in ("TOG", "OPT", "KNOB", "SW"):   # meters are never part of a sound
             continue
+        if r["key"] in ("skin", "skin_note", "lp_sview", "hp_sview"):   # (2.2.1) the skin choice: Plugin Skins/ui.txt decides, a preset never switches it; (2.2.8) the slope pictures follow the knobs
+            continue
         vals[r["key"]] = r["options"][int(r["default"])] if r["kind"] == "OPT" else (("On" if r["default"] else "Off") if r["kind"] == "TOG" else r["default"])
     return {"presets": [{"name": "Init", "values": vals}]}
 
